@@ -1,0 +1,198 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8">
+  <title>Jeu de Réflexe</title>
+  <style>
+    body {
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      height: 100vh;
+      background: linear-gradient(135deg, #89f7fe, #66a6ff);
+      font-family: Arial, sans-serif;
+      margin: 0;
+    }
+    #game {
+      text-align: center;
+      max-width: 500px;
+    }
+    #box {
+      width: 100px;
+      height: 100px;
+      background: red;
+      display: none;
+      margin: 20px auto;
+      border-radius: 12px;
+      cursor: pointer;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.3);
+    }
+    button {
+      padding: 10px 20px;
+      font-size: 18px;
+      border: none;
+      border-radius: 8px;
+      background: #4CAF50;
+      color: white;
+      cursor: pointer;
+      transition: 0.3s;
+      margin: 5px;
+    }
+    button:hover {
+      background: #45a049;
+    }
+    h1, h2, h3 {
+      margin: 10px;
+    }
+    #scoreboard, #leaderboard {
+      margin-top: 20px;
+      background: rgba(255,255,255,0.8);
+      padding: 10px;
+      border-radius: 10px;
+      box-shadow: 0 2px 6px rgba(0,0,0,0.2);
+    }
+    #leaderboard ol {
+      text-align: left;
+      padding-left: 20px;
+    }
+    #playerName {
+      margin-top: 15px;
+      padding: 8px;
+      border-radius: 6px;
+      border: 1px solid #ccc;
+      font-size: 16px;
+    }
+  </style>
+</head>
+<body>
+  <div id="game">
+    <h1>⚡ Jeu de Réflexe ⚡</h1>
+    <h2 id="message">Entre ton pseudo et clique sur "Démarrer"</h2>
+    <input type="text" id="playerName" placeholder="Ton pseudo" />
+    <div id="box"></div>
+    <button onclick="startGame()">Démarrer</button>
+    <button onclick="pauseGame()">Pause / Reprendre</button>
+    <button onclick="stopGame()">Arrêter</button>
+    <div id="scoreboard">
+      <h3>Score : <span id="score">0</span></h3>
+      <h3>Meilleur temps : <span id="best">--</span></h3>
+      <h3>Niveau : <span id="level">1</span></h3>
+    </div>
+    <div id="leaderboard">
+      <h3>🏆 Classement des meilleurs joueurs</h3>
+      <ol id="ranking"></ol>
+    </div>
+  </div>
+
+  <script>
+    let startTime, reactionTime;
+    let score = 0;
+    let bestTime = null;
+    let level = 1;
+    let gamePaused = false;
+    let gameStopped = false;
+    let boxTimeout;
+    const box = document.getElementById("box");
+    const message = document.getElementById("message");
+    const scoreEl = document.getElementById("score");
+    const bestEl = document.getElementById("best");
+    const levelEl = document.getElementById("level");
+    const rankingEl = document.getElementById("ranking");
+    const playerInput = document.getElementById("playerName");
+
+    let leaderboard = JSON.parse(localStorage.getItem("leaderboard")) || [];
+    updateLeaderboard();
+
+    function startGame() {
+      if (!playerInput.value.trim()) {
+        alert("Entre ton pseudo pour jouer !");
+        return;
+      }
+      gamePaused = false;
+      gameStopped = false;
+      message.textContent = "Prépare-toi...";
+      box.style.display = "none";
+      boxTimeout = setTimeout(showBox, Math.random() * (4000 / level) + 500);
+    }
+
+    function showBox() {
+      if (gamePaused || gameStopped) return;
+      box.style.display = "block";
+      box.style.background = randomColor();
+      startTime = Date.now();
+    }
+
+    box.onclick = function() {
+      if (gamePaused || gameStopped) return;
+      reactionTime = (Date.now() - startTime) / 1000;
+      box.style.display = "none";
+      message.textContent = "Ton temps de réaction : " + reactionTime + "s";
+
+      if (bestTime === null || reactionTime < bestTime) {
+        bestTime = reactionTime;
+        bestEl.textContent = bestTime + "s";
+      }
+
+      let points = Math.max(100 - Math.floor(reactionTime * 100), 10);
+      score += points;
+      scoreEl.textContent = score;
+
+      if (score >= level * 500) {
+        level++;
+        levelEl.textContent = level;
+        message.textContent += " 🎉 Niveau suivant !";
+      }
+
+      saveScore(playerInput.value.trim(), score);
+
+      boxTimeout = setTimeout(startGame, 1500);
+    }
+
+    function pauseGame() {
+      gamePaused = !gamePaused;
+      if (gamePaused) {
+        message.textContent = "Jeu en pause";
+        clearTimeout(boxTimeout);
+        box.style.display = "none";
+      } else {
+        message.textContent = "Reprise du jeu";
+        boxTimeout = setTimeout(showBox, 1000);
+      }
+    }
+
+    function stopGame() {
+      gameStopped = true;
+      gamePaused = false;
+      clearTimeout(boxTimeout);
+      box.style.display = "none";
+      message.textContent = "Jeu arrêté";
+      score = 0;
+      level = 1;
+      scoreEl.textContent = score;
+      levelEl.textContent = level;
+    }
+
+    function randomColor() {
+      const colors = ["red", "blue", "green", "purple", "orange", "pink"];
+      return colors[Math.floor(Math.random() * colors.length)];
+    }
+
+    function saveScore(player, score) {
+      leaderboard.push({ name: player, score: score });
+      leaderboard.sort((a, b) => b.score - a.score);
+      leaderboard = leaderboard.slice(0, 5);
+      localStorage.setItem("leaderboard", JSON.stringify(leaderboard));
+      updateLeaderboard();
+    }
+
+    function updateLeaderboard() {
+      rankingEl.innerHTML = "";
+      leaderboard.forEach((entry, index) => {
+        const li = document.createElement("li");
+        li.textContent = `${index + 1}. ${entry.name} - ${entry.score} pts`;
+        rankingEl.appendChild(li);
+      });
+    }
+  </script>
+</body>
+</html>
